@@ -141,12 +141,16 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="src\EventSystem.cpp" />
     <ClCompile Include="src\main.cpp" />
     <ClCompile Include="src\Platform.cpp" />
     <ClCompile Include="src\Window.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="src\Common.h" />
+    <ClInclude Include="src\EventSystem.h" />
+    <ClInclude Include="src\Keycodes.h" />
+    <ClInclude Include="src\MouseButtons.h" />
     <ClInclude Include="src\Platform.h" />
     <ClInclude Include="src\Window.h" />
   </ItemGroup>

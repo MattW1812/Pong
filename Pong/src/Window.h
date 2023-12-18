@@ -11,12 +11,11 @@ namespace Pong
 	public:
 		static bool Create();
 		static void Destory();
-		static void PollEvents();
 
 	private:
-		static LRESULT ProcessMessage(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam);
+		static LRESULT WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam);
 
 	private:
-		static HWND m_Handle;
+		static HWND m_HWND;
 	};
 }
