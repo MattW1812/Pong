@@ -9,6 +9,20 @@ project "Pong"
     includedirs
     {
         "src",
+        "vendor/glew/include",
+        "vendor/glm",
+        "vendor/stb_image",
+    }
+
+    libdirs
+    {
+        "vendor/glew/lib/Release/x64",
+    }
+
+    links
+    {
+        "opengl32.lib",
+        "glew32s.lib",
     }
 
     targetdir ("../bin/" .. outputDir .. "/%{prj.name}")
@@ -23,8 +37,8 @@ project "Pong"
         runtime "Debug"
         symbols "On"
 
-    filter "configurations:Test"
-        defines { "TEST" }
+    filter "configurations:Development"
+        defines { "DEVELOPMENT" }
         runtime "Release"
         optimize "On"
         symbols "On"
