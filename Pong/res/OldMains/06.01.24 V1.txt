@@ -1,0 +1,293 @@
+#include "Common.h"
+
+#include "Renderer/VertexArray.h"
+#include "Renderer/Shader.h"
+#include "Renderer/Renderer.h"
+#include "Renderer/Camera.h"
+
+#include "Paddle.h"
+
+#include <Windows.h>
+
+#include "GL/glew.h"
+
+#include "glm/glm.hpp"
+#include "glm/gtc/matrix_transform.hpp"
+#include "glm/gtc/type_ptr.hpp"
+
+#include <cstdint>
+#include <cstdio>
+
+#include <fstream>
+#include <iostream>
+#include <string>
+
+using namespace Pong;
+
+static const char* vertexSrc = R"(
+	#version 450 core
+
+	layout (location = 0) in vec2 a_Position;
+
+	uniform mat4 u_MVP;
+
+	void main()
+	{
+		gl_Position = u_MVP * vec4(a_Position, 0.0, 1.0);
+	}
+)";
+
+static const char* fragSrc = R"(
+	#version 450 core
+
+	out vec4 fragColor;
+
+	void main()
+	{
+		fragColor = vec4(1.0);
+	}
+)";
+
+static bool isRunning = true;
+
+void PollEvents()
+{
+	MSG msg = {};
+
+	// See PeekMessage vs GetMessage below
+	while (PeekMessageA(&msg, NULL, 0, 0, PM_REMOVE))
+	{
+		TranslateMessage(&msg);
+		DispatchMessageA(&msg);
+
+		if (msg.message == WM_QUIT)
+		{
+			isRunning = false;
+		}
+	}
+}
+
+static glm::vec3 leftPaddlePos = glm::vec3(1.0f);
+static glm::vec3 rightPaddlePos = glm::vec3(1.0f);
+static float paddleMoveSpeed = 0.1f;
+
+LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
+{
+	switch (msg)
+	{
+		case WM_CLOSE:
+			isRunning = false;
+			return 0;
+
+		case WM_DESTROY:
+			PostQuitMessage(0);
+			return 0;
+
+		case WM_KEYDOWN:
+			switch (wParam)
+			{
+				case VK_ESCAPE:
+					// Close app if escape is pressed
+					isRunning = false;
+					break;
+
+				case 0x41:  // A key
+					printf("A key down\n");
+					leftPaddlePos.x -= paddleMoveSpeed;
+					break;
+
+				case 0x44:  // D key
+					printf("D key down\n");
+					leftPaddlePos.x += paddleMoveSpeed;
+					break;
+
+				case 0x57:  // W key
+					printf("W key down\n");
+					leftPaddlePos.y += paddleMoveSpeed;
+					break;
+
+				case 0x53:  // S key
+					printf("S key down\n");
+					leftPaddlePos.y -= paddleMoveSpeed;
+					break;
+
+				case VK_LEFT:
+					printf("Left arrow key down\n");
+					rightPaddlePos.x -= paddleMoveSpeed;
+					break;
+
+				case VK_RIGHT:
+					printf("Right arrow key down\n");
+					rightPaddlePos.x += paddleMoveSpeed;
+					break;
+
+				case VK_UP:
+					printf("Up arrow key down\n");
+					rightPaddlePos.y += paddleMoveSpeed;
+					break;
+
+				case VK_DOWN:
+					printf("Down arrow key down\n");
+					rightPaddlePos.y -= paddleMoveSpeed;
+					break;
+			}
+
+			return 0;
+	}
+
+	return DefWindowProcA(hwnd, msg, wParam, lParam);
+}
+
+int main(void)
+{
+	HINSTANCE instance = GetModuleHandleA(NULL);
+
+	WNDCLASSEXA wc = {};
+	wc.cbSize = sizeof(WNDCLASSEXA);
+	wc.lpfnWndProc = WindowProc;
+	wc.hInstance = instance;
+	wc.hIcon = LoadIcon(instance, IDI_APPLICATION);
+	wc.hCursor = LoadCursor(instance, IDC_ARROW);
+	wc.lpszClassName = "PongWindow";  // Window class string
+
+	if (!RegisterClassExA(&wc))
+	{
+		fprintf(stderr, "RegisterClassExA failed.\n");
+		return 1;
+	}
+
+	HWND hwnd = CreateWindowExA(
+		NULL,					  // No extra styles
+		"PongWindow",			  // Window class string. Must be the same as the one above
+		"Pong",					  // Window title
+		WS_SYSMENU | WS_CAPTION,  // Window styles
+		CW_USEDEFAULT,            // X position of the window
+		CW_USEDEFAULT,			  // Y position of the window
+		640,					  // Width
+		640,					  // Height
+		NULL,					  // No parent window
+		NULL,					  // No window menu
+		instance,				  // The applications HINSTANCE
+		NULL
+	);
+
+	if (!hwnd)
+	{
+		fprintf(stderr, "CreateWindowExA failed.\n");
+		return 2;
+	}
+
+	PIXELFORMATDESCRIPTOR pfd = {};
+	pfd.nSize = sizeof(PIXELFORMATDESCRIPTOR);
+	pfd.nVersion = 1;
+	pfd.dwFlags = PFD_DRAW_TO_WINDOW | PFD_DOUBLEBUFFER | PFD_SUPPORT_OPENGL;
+	pfd.iPixelType = LPD_TYPE_RGBA;
+	pfd.cColorBits = 32;
+	pfd.cDepthBits = 24;
+	pfd.cStencilBits = 8;
+
+	HDC hdc = GetDC(hwnd);
+
+	int pfdn = ChoosePixelFormat(hdc, &pfd);
+	if (!pfdn)
+	{
+		fprintf(stderr, "No pixel format that matches that description.\n");
+		return 3;
+	}
+
+	SetPixelFormat(hdc, pfdn, &pfd);
+
+	HGLRC hglrc = wglCreateContext(hdc);
+
+	wglMakeCurrent(hdc, hglrc);
+
+	if (glewInit() != GLEW_OK)
+	{
+		fprintf(stderr, "glewInit failed.\n");
+		return 4;
+	}
+
+	ShowWindow(hwnd, SW_NORMAL);
+
+	std::shared_ptr<VertexArray> VAO = std::make_shared<VertexArray>();
+
+	float vertices[] = {
+		// X       Y
+		 0.25f,   0.5f,  // TR
+		 0.25f,  -0.5f,  // BR
+		-0.25f,  -0.5f,  // BL
+		-0.25f,   0.5f   // TL
+	};
+	std::shared_ptr<VertexBuffer> VBO = std::make_shared<VertexBuffer>(sizeof(vertices), vertices);
+	VAO->SetVertexBuffer(VBO);
+
+	// TODO: Move to VertexArray
+	glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 2 * sizeof(float), nullptr);
+	glEnableVertexAttribArray(0);
+
+	uint32_t indices[] = {
+		0, 1, 2,
+		2, 3, 0
+	};
+	std::shared_ptr<IndexBuffer> IBO = std::make_shared<IndexBuffer>(sizeof(indices) / sizeof(indices[0]), indices);
+	VAO->SetIndexBuffer(IBO);
+
+	std::shared_ptr<Shader> shader = std::make_shared<Shader>(vertexSrc, fragSrc);
+
+	Camera camera(-1.0f, 1.0f, -1.0f, 1.0f, -1.0f, 100.0f);
+
+	Paddle leftPaddle(VAO, shader,  {-0.25f, -0.25f,  0.0f});
+	Paddle rightPaddle(VAO, shader, { 0.25f,  0.25f,  0.0f});
+
+	glm::mat4 mvp;
+
+	while (isRunning)
+	{
+		PollEvents();
+
+		if (Renderer::BeginFrame())
+		{
+			mvp = camera.GetViewProjectionMatrix() * glm::translate(leftPaddle.GetTransform(), leftPaddlePos);
+			shader->UploadUniformMat4("u_MVP", mvp);
+			Renderer::Submit(leftPaddle.GetVAO(), leftPaddle.GetShader());
+
+			mvp = camera.GetViewProjectionMatrix() * glm::translate(rightPaddle.GetTransform(), rightPaddlePos);
+			shader->UploadUniformMat4("u_MVP", mvp);
+			Renderer::Submit(rightPaddle.GetVAO(), rightPaddle.GetShader());
+
+			Renderer::EndFrame();
+			
+			// TODO: Proabably abstract Window and Application class so this call can be made from Renderer
+			SwapBuffers(hdc);
+
+		}
+	}
+
+	wglDeleteContext(hglrc);
+
+	DestroyWindow(hwnd);
+
+	return 0;
+}
+
+
+
+// TODOS:
+//
+// Proper OpenGL context creation
+// Abstract shaders
+// Proper camera
+
+
+// Width of a cube in pixels = vertex_width/ortho_width * scale * window_width
+
+// --- PeekMessage vs GetMessage ---
+// GetMessage and PeekMessage do two different things.
+// GetMessage gets the message at the top of the queue or waits until there is one to get.
+// PeekMessage with PM_REMOVE option looks to see if there is a message if there is, it gets it otherwise it re,se.
+// We use PeekMessage with PM_REMOVE option so we don't sit and wait around for a message to appear.
+// We also don't PeekMessage first and then GetMessage if PeekMessage is true because using PeekMessage with PM_REMOVE option is one 
+// function call and therefore faster :).
+// We pass NULL so we get all messages on the thread rather than the one just for our window because WM_QUIT does not have a specific window
+// so we pass NULL so we can still get that message
+// https://www.gamedev.net/forums/topic/580218-peekmessage-and-getmessage-not-quitting-the-message-loop/

@@ -14,6 +14,8 @@ project "Pong"
         "vendor/stb_image",
     }
 
+    defines { "GLEW_STATIC" }
+
     libdirs
     {
         "vendor/glew/lib/Release/x64",
@@ -30,7 +32,11 @@ project "Pong"
 
     filter "system:windows"
         systemversion "latest"
-        defines { "WINDOWS" }
+        defines 
+        {
+            "WINDOWS",
+            "WIN32_LEAN_AND_MEAN"
+        }
 
     filter "configurations:Debug"
         defines { "DEBUG" }

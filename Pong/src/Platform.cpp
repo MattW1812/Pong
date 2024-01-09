@@ -1,29 +1,40 @@
 #include "Platform.h"
 
-#include "EventSystem.h"
-
 namespace Pong
 {
+	std::unique_ptr<PlatformAPI> Platform::s_PlatformAPI;
+
+	bool Platform::Init()
+	{
+		s_PlatformAPI = PlatformAPI::Create();
+		return false;
+	}
+
+	void Platform::Shutdown()
+	{
+	}
+
+	std::unique_ptr<Surface> Platform::CreateSurface(const SurfaceProperties& surfaceProps)
+	{
+		return s_PlatformAPI->_CreateSurface(surfaceProps);
+	}
+
 	void Platform::PollEvents()
 	{
-		MSG msg;
+		s_PlatformAPI->_PollEvents();
+	}
+	void Platform::SetEventCallback(bool(*callback)(Event event))
+	{
+		s_PlatformAPI->_SetEventCallback(callback);
+	}
 
-		// See PeekMessage vs GetMessage below
-		while (PeekMessageA(&msg, NULL, 0, 0, PM_REMOVE))
-		{
-			TranslateMessage(&msg);
-			DispatchMessageA(&msg);
-		}
+	float Platform::GetTime()
+	{
+		return s_PlatformAPI->_GetTime();
+	}
+
+	void Platform::Sleep(uint64_t milliseconds)
+	{
+		return s_PlatformAPI->_Sleep(milliseconds);
 	}
 }
-
-// --- PeekMessage vs GetMessage ---
-// GetMessage and PeekMessage do two different things.
-// GetMessage gets the message at the top of the queue or waits until there is one to get.
-// PeekMessage with PM_REMOVE option looks to see if there is a message if there is, it gets it otherwise it re,se.
-// We use PeekMessage with PM_REMOVE option so we don't sit and wait around for a message to appear.
-// We also don't PeekMessage first and then GetMessage if PeekMessage is true because using PeekMessage with PM_REMOVE option is one 
-// function call and therefore faster :).
-// We pass NULL so we get all messages on the thread rather than the one just for our window because WM_QUIT does not have a specific window
-// so we pass NULL so we can still get that message
-// https://www.gamedev.net/forums/topic/580218-peekmessage-and-getmessage-not-quitting-the-message-loop/
